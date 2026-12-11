@@ -78,6 +78,24 @@ class LocalFlowTest(unittest.TestCase):
         source_size = Image.open(BytesIO(slice_response.content)).size
         self.assertEqual(source_size, (32, 32))
 
+        # Windowing uses source intensities and never modifies the stored volume.
+        source_bytes = self.client.get(f"/api/studies/{study_id}/file").content
+        params = {"window_level": 4000, "window_width": 2000}
+        windowed = self.client.get(f"/api/studies/{study_id}/slices/3", params=params)
+        self.assertEqual(windowed.status_code, 200)
+        pixels = np.asarray(Image.open(BytesIO(windowed.content)))
+        expected = (np.clip((np.rot90(self.volume[:, :, 3]).astype(float) - 3000) / 2000, 0, 1) * 255).astype(np.uint8)
+        np.testing.assert_array_equal(pixels, expected)
+        brighter = self.client.get(f"/api/studies/{study_id}/slices/3", params={"window_level": 3000, "window_width": 2000})
+        self.assertGreater(np.asarray(Image.open(BytesIO(brighter.content))).mean(), pixels.mean())
+        for invalid_window in ({"window_level": 10}, {"window_width": 100}, {"window_level": 0, "window_width": 0}, {"window_level": 0, "window_width": -1}, {"window_level": "nan", "window_width": 100}, {"window_level": 0, "window_width": "inf"}):
+            rejected = self.client.get(f"/api/studies/{study_id}/slices/3", params=invalid_window)
+            self.assertEqual(rejected.status_code, 422)
+            self.assertEqual(rejected.json()["code"], "INVALID_WINDOW")
+        self.assertEqual(self.client.get(f"/api/studies/{study_id}/slices/3").content, slice_response.content)
+        self.assertEqual(self.client.get(f"/api/studies/{study_id}/file").content, source_bytes)
+        self.assertEqual(self.client.get(f"/api/studies/{study_id}").json()["window_low"], study["window_low"])
+
         started = self.client.post(f"/api/studies/{study_id}/runs", json={"phase": "venous"})
         self.assertEqual(started.status_code, 201)
         run = started.json()

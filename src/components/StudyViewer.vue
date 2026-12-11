@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import type { ViewerLayer } from "../viewer";
+import type { DisplayWindow, ViewerLayer } from "../viewer";
 import AppIcon from "./AppIcon.vue";
 import VolumeScene from "./VolumeScene.vue";
 
 const props = defineProps<{
   sourceId: string; title: string; phase: string; volumeUrl: string;
-  sliceUrl: (index: number) => string; sliceCount: number; slice: number;
+  sliceUrl: (index: number, window: DisplayWindow) => string; sliceCount: number; slice: number;
+  windowLow: number; windowHigh: number;
   width: number; height: number; layers: ViewerLayer[]; opacity: number;
 }>();
 const emit = defineEmits<{ 'update:slice': [value: number] }>();
@@ -15,22 +16,36 @@ const zoom = ref(1);
 const pan = ref({ x: 0, y: 0 });
 const loading = ref(false);
 const error = ref("");
-const frame = ref<{ id: string; slice: number; ct: string; overlays: { id: string; url: string }[] } | null>(null);
+const brightness = ref(0);
+const contrast = ref(0);
+const displayWindow = computed<DisplayWindow>(() => {
+  const width = props.windowHigh - props.windowLow;
+  return { level: (props.windowLow + props.windowHigh) / 2 - brightness.value / 100 * width,
+    width: Math.max(.01, width * 2 ** (-contrast.value / 25)) };
+});
+const frame = ref<{ id: string; slice: number; ct: string; window: DisplayWindow; overlays: { id: string; url: string }[] } | null>(null);
 const visibleFrame = computed(() => frame.value?.id === props.sourceId ? frame.value : null);
 const safeOverlays = computed(() => visibleFrame.value?.overlays.filter(overlay => props.layers.some(layer => layer.id === overlay.id && layer.visible && layer.sliceUrl(visibleFrame.value!.slice) === overlay.url)) || []);
 let version = 0;
+let frameTimer: number | undefined;
 let pointer: { x: number; y: number } | null = null;
 
 watch(() => props.sourceId, resetView);
-watch(() => [props.sourceId, props.slice, props.layers.filter(layer => layer.visible).map(layer => layer.sliceUrl(props.slice)).join("|")], () => { void loadFrame(); }, { immediate: true });
+watch(() => [props.sourceId, props.windowLow, props.windowHigh], resetWindow);
+watch(() => [props.sourceId, props.slice, displayWindow.value.level, displayWindow.value.width, props.layers.filter(layer => layer.visible).map(layer => layer.sliceUrl(props.slice)).join("|")], () => {
+  ++version;
+  window.clearTimeout(frameTimer);
+  frameTimer = window.setTimeout(() => { void loadFrame(); }, 80);
+}, { immediate: true });
 onMounted(() => window.addEventListener("resize", clampPan));
-onUnmounted(() => { ++version; window.removeEventListener("resize", clampPan); });
+onUnmounted(() => { ++version; window.clearTimeout(frameTimer); window.removeEventListener("resize", clampPan); });
 
 async function loadFrame(): Promise<void> {
   const request = ++version;
   const id = props.sourceId;
   const index = props.slice;
-  const ct = props.sliceUrl(index);
+  const window = { ...displayWindow.value };
+  const ct = props.sliceUrl(index, window);
   const overlays = props.layers.filter(layer => layer.visible).map(layer => ({ id: layer.id, url: layer.sliceUrl(index) }));
   loading.value = true; error.value = "";
   try {
@@ -40,12 +55,13 @@ async function loadFrame(): Promise<void> {
       image.onerror = () => reject(new Error("Не удалось загрузить срез или слой. Повторите загрузку среза."));
       image.src = url;
     })));
-    if (request === version) frame.value = { id, slice: index, ct, overlays };
+    if (request === version) frame.value = { id, slice: index, ct, window, overlays };
   } catch (cause) {
     if (request === version) error.value = cause instanceof Error ? cause.message : "Не удалось загрузить срез.";
   } finally { if (request === version) loading.value = false; }
 }
 function resetView(): void { zoom.value = 1; pan.value = { x: 0, y: 0 }; }
+function resetWindow(): void { brightness.value = 0; contrast.value = 0; }
 function clampPan(): void {
   if (!stage.value) return;
   const { clientWidth: w, clientHeight: h } = stage.value;
@@ -79,6 +95,15 @@ function movePan(event: PointerEvent): void {
           <button type="button" aria-label="Увеличить" @click="changeZoom(.2)"><AppIcon name="plus" /></button>
         </div>
       </div>
+      <fieldset class="ct-window-controls">
+        <legend>Отображение КТ</legend>
+        <div class="ct-window-controls__sliders">
+          <label><span>Яркость <output>{{ brightness > 0 ? '+' : '' }}{{ brightness }}%</output></span><input v-model.number="brightness" type="range" min="-100" max="100" step="1" aria-label="Яркость КТ" /></label>
+          <label><span>Контраст <output>{{ contrast > 0 ? '+' : '' }}{{ contrast }}%</output></span><input v-model.number="contrast" type="range" min="-100" max="100" step="1" aria-label="Контраст КТ" /></label>
+          <button type="button" class="quiet-button" :disabled="brightness === 0 && contrast === 0" @click="resetWindow">Сбросить</button>
+        </div>
+        <p>Уровень (WL) {{ displayWindow.level.toFixed(1) }} · ширина (WW) {{ displayWindow.width.toFixed(1) }}. Только отображение, исходные данные не меняются.</p>
+      </fieldset>
       <div ref="stage" class="viewer__stage study-slices__stage" :class="{ 'viewer__stage--pannable': zoom > 1 }" :aria-busy="loading" @wheel.prevent="changeZoom($event.deltaY < 0 ? .2 : -.2)" @pointerdown="startPan" @pointermove="movePan" @pointerup="pointer = null" @pointercancel="pointer = null">
         <div v-if="visibleFrame" class="scan-stack" :style="{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }">
           <img :src="visibleFrame.ct" alt="Срез компьютерной томографии" draggable="false" />
@@ -98,6 +123,6 @@ function movePan(event: PointerEvent): void {
         <span>Срез {{ (visibleFrame?.slice ?? slice) + 1 }} / {{ sliceCount }}</span>
       </div>
     </section>
-    <VolumeScene :key="sourceId" :volume-url="volumeUrl" :layers="layers" :slice="visibleFrame?.slice ?? slice" :slice-count="sliceCount" :opacity="opacity" @update:slice="emit('update:slice', $event)" />
+    <VolumeScene :key="sourceId" :volume-url="volumeUrl" :layers="layers" :slice="visibleFrame?.slice ?? slice" :slice-count="sliceCount" :opacity="opacity" :display-window="visibleFrame?.window ?? displayWindow" @update:slice="emit('update:slice', $event)" />
   </div>
 </template>

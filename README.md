@@ -27,6 +27,8 @@ The external module must be connected to the [result API contract](docs/ARCHITEC
 
 The shared viewer uses NiiVue (WebGL2) for the lower 3D area. Drag to rotate, use the wheel or pinch to zoom, or use the camera buttons. The current axial slice is synchronized with the CT planes. If WebGL2 is unavailable, the upper 2D viewer remains usable. Large volumes require browser memory and may take longer to load into 3D.
 
+Brightness and contrast controls are available as soon as a CT is loaded, in both the workspace and demo. They adjust the display window level (WL) and width (WW) for the upper slices and lower CT planes together; the source volume and result masks remain unchanged. Reset restores the uploaded study's automatic window, or the demo's initial window. These viewing preferences last while the study is open and reset when another study is selected.
+
 ## Demo studies
 
 Install the provided PanTS bundle locally, then start the application:

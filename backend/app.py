@@ -20,7 +20,7 @@ from .config import ROOT, settings
 from .demo import router as demo_router
 from .surfaces import mask_surface
 from .errors import AppError
-from .imaging import inspect_volume, render_mask, render_slice, validate_masks
+from .imaging import display_window, inspect_volume, render_mask, render_slice, validate_masks
 from .storage import (
     claim_run, complete_run, create_run, create_study, fail_run, get_run, get_study,
     init_db, list_studies, study_dir, study_file, waiting_runs,
@@ -151,9 +151,10 @@ def study_download(study_id: str):
 
 
 @app.get("/api/studies/{study_id}/slices/{index}")
-def slice_png(study_id: str, index: int):
+def slice_png(study_id: str, index: int, window_level: float | None = None, window_width: float | None = None):
     study = get_study(study_id)
-    data = render_slice(study_file(study_id), index, (study["window_low"], study["window_high"]))
+    window = display_window((study["window_low"], study["window_high"]), window_level, window_width)
+    data = render_slice(study_file(study_id), index, window)
     return Response(data, media_type="image/png")
 
 

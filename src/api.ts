@@ -1,3 +1,5 @@
+import type { DisplayWindow } from "./viewer";
+
 export type Phase = "venous" | "arterial" | "noncontrast" | "unknown";
 export type RunStatus = "waiting" | "processing" | "complete" | "error";
 
@@ -90,10 +92,15 @@ export const api = {
   },
 };
 
-export const sliceUrl = (studyId: string, index: number) => `${base}/api/studies/${encodeURIComponent(studyId)}/slices/${index}`;
+function withDisplayWindow(url: string, window?: DisplayWindow): string {
+  if (!window) return url;
+  const query = new URLSearchParams({ window_level: String(window.level), window_width: String(window.width) });
+  return `${url}${url.includes('?') ? '&' : '?'}${query}`;
+}
+export const sliceUrl = (studyId: string, index: number, window?: DisplayWindow) => withDisplayWindow(`${base}/api/studies/${encodeURIComponent(studyId)}/slices/${index}`, window);
 export const maskUrl = (runId: string, layer: "high" | "review", index: number) => `${base}/api/runs/${encodeURIComponent(runId)}/masks/${layer}/${index}`;
 export const maskFileUrl = (runId: string, layer: "high" | "review") => `${base}/api/runs/${encodeURIComponent(runId)}/files/${layer}`;
-export const demoSliceUrl = (id: string, index: number, layer: DemoLayer) => `${base}/api/demo/cases/${encodeURIComponent(id)}/slices/${index}?layer=${layer}`;
+export const demoSliceUrl = (id: string, index: number, layer: DemoLayer, window?: DisplayWindow) => withDisplayWindow(`${base}/api/demo/cases/${encodeURIComponent(id)}/slices/${index}?layer=${layer}`, window);
 export const demoFileUrl = (id: string, layer: DemoLayer) => `${base}/api/demo/cases/${encodeURIComponent(id)}/files/${layer}`;
 export const demoSurfaceUrl = (id: string, layer: "pancreas" | "lesion") => `${base}/api/demo/cases/${encodeURIComponent(id)}/surfaces/${layer}`;
 export const studyVolumeUrl = (id: string) => `${base}/api/studies/${encodeURIComponent(id)}/file`;

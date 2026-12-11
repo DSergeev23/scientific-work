@@ -1,3 +1,5 @@
+export interface DisplayWindow { level: number; width: number }
+
 export interface ViewerLayer {
   id: string;
   label: string;

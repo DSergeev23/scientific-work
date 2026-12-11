@@ -13,7 +13,7 @@ from PIL import Image
 
 from .config import settings
 from .errors import AppError
-from .imaging import render_mask, render_slice
+from .imaging import display_window, render_mask, render_slice
 from .surfaces import mask_surface
 
 router = APIRouter(prefix="/api/demo/cases")
@@ -76,11 +76,11 @@ def demo_cases():
 
 
 @lru_cache(maxsize=96)
-def render_demo(root: str, case_id: str, layer: Layer, index: int) -> bytes:
+def render_demo(root: str, case_id: str, layer: Layer, index: int, window: tuple[float, float] = (-200, 300)) -> bytes:
     folder = case_folder(case_id)
     path = folder / FILES[layer]
     if layer == "ct":
-        return render_slice(path, index, (-200, 300))
+        return render_slice(path, index, window)
     if layer in ("pancreas", "lesion"):
         return render_mask(path, index, (60, 200, 160) if layer == "pancreas" else (225, 100, 220))
     image = nib.as_closest_canonical(nib.load(path))
@@ -101,9 +101,10 @@ def render_demo(root: str, case_id: str, layer: Layer, index: int) -> bytes:
 
 
 @router.get("/{case_id}/slices/{index}")
-def demo_slice(case_id: str, index: int, layer: Layer = "ct"):
+def demo_slice(case_id: str, index: int, layer: Layer = "ct", window_level: float | None = None, window_width: float | None = None):
     case_folder(case_id)
-    return Response(render_demo(str(settings.demo_dir), case_id, layer, index), media_type="image/png")
+    window = display_window((-200, 300), window_level, window_width)
+    return Response(render_demo(str(settings.demo_dir), case_id, layer, index, window if layer == "ct" else (-200, 300)), media_type="image/png")
 
 
 @router.get("/{case_id}/surfaces/{layer}")

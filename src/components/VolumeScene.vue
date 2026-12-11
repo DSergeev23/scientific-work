@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Niivue, NVImage, NVMesh } from "@niivue/niivue";
-import { fetchSurface, type ViewerLayer } from "../viewer";
+import { fetchSurface, type DisplayWindow, type ViewerLayer } from "../viewer";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{ volumeUrl: string; layers: ViewerLayer[]; slice: number; sliceCount: number; opacity: number }>();
+const props = defineProps<{ volumeUrl: string; layers: ViewerLayer[]; slice: number; sliceCount: number; opacity: number; displayWindow: DisplayWindow }>();
 const emit = defineEmits<{ 'update:slice': [value: number] }>();
 const canvas = ref<HTMLCanvasElement | null>(null);
 const canvasKey = ref(0);
@@ -36,6 +36,7 @@ watch(() => props.layers.map(layer => `${layer.id}:${layer.surfaceUrl || ""}`).j
 }, { flush: "sync" });
 watch(() => [props.layers.map(layer => `${layer.id}:${layer.visible}:${layer.color}`).join("|"), props.opacity], applyVisibility);
 watch(() => props.slice, syncSlice);
+watch(() => [props.displayWindow.level, props.displayWindow.width], applyWindow);
 watch(showSlices, updateCTPlanes);
 
 function clearMeshes(): void {
@@ -91,7 +92,7 @@ async function initialize(): Promise<void> {
     };
     const response = await fetch(props.volumeUrl, { signal: abort.signal });
     if (!response.ok) throw new Error("Не удалось загрузить объём КТ для 3D. Повторите загрузку.");
-    const image = await NVImage.loadFromUrl({ url: props.volumeUrl, buffer: await response.arrayBuffer(), name: "ct.nii.gz", cal_min: -200, cal_max: 300, colorbarVisible: false });
+    const image = await NVImage.loadFromUrl({ url: props.volumeUrl, buffer: await response.arrayBuffer(), name: "ct.nii.gz", cal_min: props.displayWindow.level - props.displayWindow.width / 2, cal_max: props.displayWindow.level + props.displayWindow.width / 2, colorbarVisible: false });
     if (request !== version || abort.signal.aborted) return;
     ctImage = image;
     if (showSlices.value) local.addVolume(image);
@@ -99,6 +100,7 @@ async function initialize(): Promise<void> {
     await local.setVolumeRenderIllumination(-1);
     if (request !== version || abort.signal.aborted) return;
     ready.value = true;
+    applyWindow();
     syncSlice();
     resetCamera();
     await loadSurfaces();
@@ -149,6 +151,12 @@ function syncSlice(): void {
   if (!engine || !ready.value) return;
   engine.scene.crosshairPos[2] = (props.slice + .5) / props.sliceCount;
   engine.drawScene();
+}
+function applyWindow(): void {
+  if (!ctImage || !engine) return;
+  ctImage.cal_min = props.displayWindow.level - props.displayWindow.width / 2;
+  ctImage.cal_max = props.displayWindow.level + props.displayWindow.width / 2;
+  if (ready.value && engine.volumes.includes(ctImage)) engine.updateGLVolume();
 }
 function updateCTPlanes(): void {
   if (!ready.value || !engine || !ctImage) return;

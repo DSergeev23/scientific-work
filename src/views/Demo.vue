@@ -68,7 +68,7 @@ function toggleMarkup(): void {
       <div v-else class="workspace-grid demo-workspace">
         <section class="viewer glass-panel" aria-label="Просмотр демонстрационного исследования">
           <div class="panel-kicker"><span>КТ И 3D НА ОДНОМ ЭКРАНЕ</span><span>ДЕМО</span></div>
-          <StudyViewer v-model:slice="slice" :source-id="current.id" :title="current.id" :phase="phases[current.phase]" :volume-url="demoFileUrl(current.id, 'ct')" :slice-url="index => demoSliceUrl(current!.id, index, 'ct')" :slice-count="current.slices" :width="current.width" :height="current.height" :layers="viewerLayers" :opacity="(100 - transparency) / 100">
+          <StudyViewer v-model:slice="slice" :source-id="current.id" :title="current.id" :phase="phases[current.phase]" :volume-url="demoFileUrl(current.id, 'ct')" :slice-url="(index, window) => demoSliceUrl(current!.id, index, 'ct', window)" :window-low="-200" :window-high="300" :slice-count="current.slices" :width="current.width" :height="current.height" :layers="viewerLayers" :opacity="(100 - transparency) / 100">
             <template #scale><div v-if="probability" class="demo-probability-scale"><span>Оценка модели</span><span>0</span><i aria-hidden="true"></i><span>1</span></div></template>
           </StudyViewer>
         </section>

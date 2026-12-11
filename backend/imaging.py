@@ -2,6 +2,7 @@
 
 import gzip
 from io import BytesIO
+import math
 from pathlib import Path
 
 import nibabel as nib
@@ -65,11 +66,22 @@ def validate_masks(volume_path: Path, high_path: Path, review_path: Path) -> boo
         raise AppError("UNREADABLE_MASK", "Не удалось прочитать результат внешнего модуля.", 422) from exc
 
 
+def display_window(default: tuple[float, float], level: float | None, width: float | None) -> tuple[float, float]:
+    if level is None and width is None:
+        return default
+    if level is None or width is None or not math.isfinite(level) or not math.isfinite(width) or width <= 0:
+        raise AppError("INVALID_WINDOW", "Укажите конечные значения уровня и положительной ширины окна КТ. Сбросьте настройки отображения.", 422)
+    low, high = level - width / 2, level + width / 2
+    if not math.isfinite(low) or not math.isfinite(high) or high <= low or not math.isfinite(high - low):
+        raise AppError("INVALID_WINDOW", "Диапазон окна КТ некорректен. Сбросьте настройки отображения.", 422)
+    return low, high
+
+
 def render_slice(path: Path, index: int, window: tuple[float, float]) -> bytes:
     image = nib.as_closest_canonical(nib.load(str(path)))
     if not 0 <= index < image.shape[2]:
         raise AppError("SLICE_OUT_OF_RANGE", "Срез с таким номером не существует.", 404)
-    data = np.rot90(np.asarray(image.dataobj[:, :, index], dtype=np.float32))
+    data = np.rot90(np.asarray(image.dataobj[:, :, index], dtype=np.float64))
     low, high = window
     values = np.nan_to_num(data, nan=low, posinf=high, neginf=low)
     pixels = (np.clip((values - low) / (high - low), 0, 1) * 255).astype(np.uint8)

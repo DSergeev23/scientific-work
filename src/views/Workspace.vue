@@ -252,7 +252,7 @@ function selectRun(event: Event): void {
           <button type="button" class="upload-button" :disabled="active" @click="openPicker"><AppIcon name="upload" /> Загрузить КТ</button>
           <RouterLink class="empty-demo-link" to="/demo">Или откройте готовое демо <AppIcon name="arrow" /></RouterLink>
         </div>
-        <StudyViewer v-else-if="study" v-model:slice="slice" :source-id="study.id" :title="study.filename" :phase="phaseLabel" :volume-url="studyVolumeUrl(study.id)" :slice-url="index => sliceUrl(study!.id, index)" :slice-count="study.slices" :width="study.width" :height="study.height" :layers="viewerLayers" :opacity="(100 - transparency) / 100" />
+        <StudyViewer v-else-if="study" v-model:slice="slice" :source-id="study.id" :title="study.filename" :phase="phaseLabel" :volume-url="studyVolumeUrl(study.id)" :slice-url="(index, window) => sliceUrl(study!.id, index, window)" :window-low="study.window_low" :window-high="study.window_high" :slice-count="study.slices" :width="study.width" :height="study.height" :layers="viewerLayers" :opacity="(100 - transparency) / 100" />
         <div v-if="!study" class="viewer__footer"><span>Срез — / —</span><span>Масштаб 100%</span></div>
       </section>
 

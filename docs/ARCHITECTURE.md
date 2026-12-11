@@ -59,7 +59,7 @@ The two mask names express the model's calibrated output: `high_mask` is the are
 
 The `/demo` browser route uses a separate read-only API (`GET /api/demo/cases`, `GET /api/demo/cases/{id}/slices/{index}?layer=ct|pancreas|lesion|probability`, and `GET /api/demo/cases/{id}/files/{layer}`). Only the four explicitly listed PanTS IDs and allowed layer names are accepted. `CT_DEMO_DIR` defaults to `data/demo`. `scripts/install-demo.sh` copies the minimal required bundle files there; no weights or inference scripts are executed. The demo API does not write to SQLite or create analysis jobs.
 
-Demo metadata and up to 96 rendered PNGs are cached in server memory. Treat the bundle as immutable and restart after replacing it. The CT window is fixed at -200 to 300 for these demonstrations. Geometry is checked against CT when listing cases. The frontend preloads and replaces each CT/mask frame together and discards stale requests during rapid navigation.
+Demo metadata and up to 96 rendered PNGs are cached in server memory. Treat the bundle as immutable and restart after replacing it. The CT window starts at -200 to 300 for these demonstrations and can be adjusted with the shared window controls. Geometry is checked against CT when listing cases. The frontend preloads and replaces each CT/mask frame together and discards stale requests during rapid navigation.
 
 Pancreas (green) and lesion (purple) are anatomical model outputs, distinct from the existing calibrated high/review layer contract. The probability map uses a continuous blue-to-gold scale and no new decision thresholds. The bundle does not supply calibrated high/review masks, a phase-specific adapter version, or a full model provenance manifest. Ground-truth descriptions are explicitly demo context; merged `seg_view` is not used as independent masks. No diagnosis or calibrated patient confidence is derived from maximum voxel probability.
 
@@ -72,6 +72,8 @@ Pancreas (green) and lesion (purple) are anatomical model outputs, distinct from
 Demo surfaces are available at `/api/demo/cases/{id}/surfaces/pancreas|lesion`; the demo file endpoint also serves CT to the viewer. Continuous probabilities are shown only on 2D slices. The normal flow exposes surfaces only for completed high/review masks. Changing the selected phase hides the previous result in both views until the user selects its original phase or obtains a new matching result.
 
 The browser fetches and decodes the original CT locally, and keeps one active WebGL scene. Requests are aborted and GPU resources released when switching studies or leaving the viewer. WebGL failure affects only the lower area; 2D remains available with a recovery message. Large NIfTI volumes use additional browser memory. No remote rendering service or CDN is required.
+
+Window controls are local viewing state in `StudyViewer.vue`. The original CT slice endpoints accept optional paired `window_level` and `window_width` parameters; finite level and positive finite width are validated before rendering. Omitted values retain the stored automatic study window (demo: -200 to 300). Windowing uses original NIfTI intensities, not a brightness filter over an already clipped PNG. An 80 ms debounce limits slice requests; version checks discard obsolete frames, and NiiVue receives the window of the displayed frame so both areas change together. Masks and source files are never rewritten. Settings reset on study changes and are not saved to history.
 
 ## Local security boundary
 
