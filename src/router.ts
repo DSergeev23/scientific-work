@@ -11,6 +11,7 @@ export const router = createRouter({
     if (to.path !== from.path) return { top: 0 };
   },
   routes: [
+    { path: "/dicom", name: "dicom", component: () => import("./views/Dicom.vue") },
     { path: "/", name: "workspace", component: Workspace },
     { path: "/history", name: "history", component: History },
     { path: "/guide", name: "guide", component: Guide },

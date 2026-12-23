@@ -34,6 +34,7 @@ function scrollToTopic(id: string): void {
         <section id="guide-upload" class="guide-section glass-panel" aria-labelledby="guide-upload-title">
           <span class="guide-section__number">01 / CT VOLUME</span>
           <h2 id="guide-upload-title">Загрузка и просмотр КТ</h2>
+          <p>Для DICOM, PNG и JPEG откройте <RouterLink to="/dicom">«Просмотр DICOM»</RouterLink>. Можно выбрать несколько файлов или перетащить их в окно. Для многокадрового DICOM доступно переключение кадров. Файлы открываются в браузере и доступны до закрытия раздела.</p>
           <ol>
             <li>На рабочей панели выберите трёхмерный файл КТ <code>.nii.gz</code>. После проверки откроется исходный снимок.</li>
             <li>Переключайте срезы ползунком или кнопками. Масштаб меняется кнопками и колёсиком мыши; увеличенное изображение можно перемещать.</li>

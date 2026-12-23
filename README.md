@@ -23,7 +23,7 @@ During development, use `bash scripts/dev.sh` and open **http://127.0.0.1:5173**
 4. A separate module can fetch the pending run and source volume, then upload two aligned binary masks. The UI can also import those masks manually for integration testing.
 5. View the red and yellow layers separately in both areas, change opacity, and reopen studies from history. The history list uses anonymized IDs instead of source filenames and shows the latest processing status or error. Download either original 3D result mask as `.nii.gz`; the source CT and a report are not included in that download.
 
-The external module must be connected to the [result API contract](docs/ARCHITECTURE.md#external-analysis-module-contract). Until then, a run waits for a result. DICOM, diagnosis, and PDF reports are outside this version.
+The external module must be connected to the [result API contract](docs/ARCHITECTURE.md#external-analysis-module-contract). Until then, a run waits for a result. DICOM viewing is available in a separate browser-only workspace. Diagnosis and PDF reports are outside this version.
 
 The shared viewer uses NiiVue (WebGL2) for the lower 3D area. Drag to rotate, use the wheel or pinch to zoom, or use the camera buttons. The current axial slice is synchronized with the CT planes. If WebGL2 is unavailable, the upper 2D viewer remains usable. Large volumes require browser memory and may take longer to load into 3D.
 
@@ -56,3 +56,9 @@ API documentation is available at `http://127.0.0.1:8000/docs` while the server 
 ## Deployment boundary
 
 The launch script binds to `127.0.0.1`. Do **not** expose this version directly to the internet: CT files may contain sensitive data, and this local prototype has no user authentication or access control. A public deployment needs an authenticated reverse proxy or application auth, HTTPS, storage and deletion policies, and a review of the external module's access. See [architecture and data flow](docs/ARCHITECTURE.md).
+
+## DICOM viewing
+
+Open `http://127.0.0.1:8000/#/dicom` or choose **Просмотр DICOM**. Select or drop multiple DICOM (`.dcm`, `.dicom`, or `application/dicom`), PNG, or JPEG files. DICOM detection also recognizes the Part 10 header when the extension and MIME type are missing. Invalid files are reported by name while readable files remain available. Multiframe DICOM supports frame selection. Native and compressed pixel data use dcmjs-imaging and its bundled WebAssembly codecs.
+
+This workspace renders files locally in the browser and releases them when leaving the page. It does not create history entries, upload files, assemble a DICOM series into a spatial 3D volume, or submit DICOM to the analysis module. For the existing 3D and analysis workflow, use a `.nii.gz` volume on the main workspace.

@@ -81,3 +81,7 @@ Window controls are local viewing state in `StudyViewer.vue`. The original CT sl
 - Upload size and decoded voxel count are limited; gzip and NIfTI are validated before a study enters history. Client filenames are used for display only.
 - Stored files and the data directory are excluded from Git. Request logs contain IDs and routes, not image contents.
 - There is no user authentication in this local build. Direct public hosting is unsupported until identity, authorization, HTTPS, retention/deletion rules, and module credentials are implemented.
+
+## Browser DICOM viewer
+
+`/#/dicom` provides local DICOM, PNG and JPEG viewing. `src/dicom.ts` renders DICOM frames with dcmjs-imaging and bundled WASM codecs. `src/views/Dicom.vue` manages selection, frame rendering, partial batch errors, and object URL cleanup. Files stay in browser memory and are released when the route unmounts. Frame switching is available for multiframe DICOM. The viewer does not assemble independent DICOM slices into a volume or call the study API. The NIfTI analysis contract remains unchanged.
