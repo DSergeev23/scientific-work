@@ -17,7 +17,7 @@ The production frontend is built by Vite and served by FastAPI. Development uses
 
 ## Persistence
 
-- `studies` stores an ID, original filename, upload time, dimensions, and display window. The original `.nii.gz` is stored under a UUID directory, not under its supplied filename.
+- `studies` stores an ID, original filename, upload time, dimensions, and display window. The uploaded or converted `.nii.gz` is stored under a UUID directory, not under its supplied filename.
 - `runs` stores an ID, study ID, chosen phase, status, timestamps, processing mode, error, and paths to the two masks. A new phase creates a new run; it never relabels an older result.
 - At most one run per study may be waiting or processing. A repeated request for the same phase returns the existing run; a request for another phase receives `ANALYSIS_ACTIVE` until the active run finishes. SQLite's immediate write transaction serializes concurrent requests.
 - The SQLite schema is versioned with `PRAGMA user_version=1`. Future schema changes require a reviewed migration.
@@ -28,7 +28,7 @@ The production frontend is built by Vite and served by FastAPI. Development uses
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Local health check |
-| `POST` | `/api/studies` | Upload and validate a `.nii.gz` volume |
+| `POST` | `/api/studies` | Upload one `.nii.gz` or convert a spatial DICOM CT series |
 | `GET` | `/api/studies` | List anonymized study IDs, upload dates, and latest run status/phase/error; filenames are omitted |
 | `GET` | `/api/studies/{id}` | Study metadata and all runs |
 | `GET` | `/api/studies/{id}/file` | Original volume for the analysis module and 3D viewer |
@@ -82,6 +82,12 @@ Window controls are local viewing state in `StudyViewer.vue`. The original CT sl
 - Stored files and the data directory are excluded from Git. Request logs contain IDs and routes, not image contents.
 - There is no user authentication in this local build. Direct public hosting is unsupported until identity, authorization, HTTPS, retention/deletion rules, and module credentials are implemented.
 
-## Browser DICOM viewer
+## DICOM volume import
 
-`/#/dicom` provides local DICOM, PNG and JPEG viewing. `src/dicom.ts` renders DICOM frames with dcmjs-imaging and bundled WASM codecs. `src/views/Dicom.vue` manages selection, frame rendering, partial batch errors, and object URL cleanup. Files stay in browser memory and are released when the route unmounts. Frame switching is available for multiframe DICOM. The viewer does not assemble independent DICOM slices into a volume or call the study API. The NIfTI analysis contract remains unchanged.
+The main workspace submits multiple `files` parts to `POST /api/studies`. The legacy single `file` part remains supported. The endpoint accepts one NIfTI volume or one DICOM CT series per request. `backend/dicom.py` validates physical geometry and converts CT Image Storage or Enhanced CT Image Storage into `input.nii.gz`. CPU-heavy conversion runs in a worker thread. Neither the database schema nor the external analysis contract changes.
+
+DICOM frames are sorted by position projected onto the slice normal. The voxel array uses columns, rows, slices with the affine formed from ImageOrientationPatient, PixelSpacing and adjacent ImagePositionPatient differences. Conversion applies rescale slope/intercept before storage, flips world coordinates from LPS to RAS, and declares millimetre units. Enhanced CT functional groups provide per-frame/shared geometry and scaling. Multiframe CT without explicit per-frame positions is rejected. Uniform oblique orthogonal grids are supported. Gantry shear requires resampling and is rejected.
+
+Original DICOM uploads use generated temporary paths inside the study directory and are deleted on success or error. Failed imports leave no study record or volume. Successful imports store the generated NIfTI and use the standard history, slice, volume, run, surface and mask endpoints. Imported filenames are generated and patient header fields are not copied into NIfTI. The aggregate byte limit and decoded voxel limit apply to the series. Part 10 headers are required even when names have no extension.
+
+Synthetic regression tests in `backend/tests/test_dicom.py` verify physical coordinates, slice sorting, rescaling, RLE, Enhanced CT, malformed/mixed series, resource limits, cleanup, and the complete imported-volume-to-analysis-mask workflow. Real scanner exports require additional interoperability verification.

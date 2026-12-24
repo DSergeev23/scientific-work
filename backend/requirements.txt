@@ -5,3 +5,7 @@ nibabel>=5.3,<6
 numpy>=2.0,<3
 Pillow>=11,<13
 scikit-image==0.26.0
+pydicom==3.0.2
+pylibjpeg>=2.0,<3
+pylibjpeg-libjpeg>=2.3,<3
+pylibjpeg-openjpeg>=2.4,<3

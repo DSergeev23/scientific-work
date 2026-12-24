@@ -4,6 +4,8 @@ import json
 import logging
 import shutil
 import time
+from starlette.concurrency import run_in_threadpool
+from .dicom import convert_series
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -120,23 +122,46 @@ def studies():
 
 
 @app.post("/api/studies", status_code=201)
-async def upload_study(file: UploadFile = File(...)):
-    filename = (file.filename or "").replace("\\", "/").split("/")[-1]
-    if not filename.lower().endswith(".nii.gz"):
-        await file.close()
-        raise AppError("UNSUPPORTED_FORMAT", "Для анализа нужен трёхмерный файл .nii.gz. PNG и JPG не подходят.", 415)
-    if len(filename) > 255:
-        await file.close()
-        raise AppError("INVALID_FILENAME", "Имя файла слишком длинное.", 422)
+async def upload_study(file: UploadFile | None = File(None), files: list[UploadFile] | None = File(None)):
+    uploads = ([file] if file else []) + (files or [])
     study_id = str(uuid4())
     destination = study_file(study_id)
+    temporary = study_dir(study_id) / "dicom"
     try:
-        size = await save_upload(file, destination)
-        shape, window = inspect_volume(destination)
+        if not uploads or len(uploads) > 1000:
+            raise AppError("INVALID_FILE_COUNT", "Выберите один .nii.gz или до 1000 файлов одной DICOM-серии.", 422)
+        if any((u.filename or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp")) for u in uploads):
+            raise AppError("UNSUPPORTED_FORMAT", "Для 3D нужен .nii.gz или пространственная КТ-серия DICOM. PNG и JPG не содержат геометрию объёма.", 415)
+        nifti = [u for u in uploads if (u.filename or "").lower().endswith(".nii.gz")]
+        if nifti:
+            if len(uploads) != 1:
+                raise AppError("MIXED_FORMATS", "Загружайте один .nii.gz или одну DICOM-серию за раз.", 422)
+            filename = (nifti[0].filename or "").replace("\\", "/").split("/")[-1]
+            if len(filename) > 255:
+                raise AppError("INVALID_FILENAME", "Имя файла слишком длинное.", 422)
+            size = await save_upload(nifti[0], destination)
+        else:
+            size = 0
+            paths = []
+            for index, upload in enumerate(uploads):
+                path = temporary / str(index)
+                size += await save_upload(upload, path)
+                if size > settings.max_upload_bytes:
+                    raise AppError("FILE_TOO_LARGE", "Общий размер DICOM-серии превышает лимит загрузки.", 413)
+                paths.append(path)
+            await run_in_threadpool(convert_series, paths, destination)
+            destination.chmod(0o600)
+            size = destination.stat().st_size
+            filename = "dicom-volume.nii.gz"
+        shape, window = await run_in_threadpool(inspect_volume, destination)
         return create_study(study_id, filename, size, shape, window)
     except Exception:
         shutil.rmtree(study_dir(study_id), ignore_errors=True)
         raise
+    finally:
+        shutil.rmtree(temporary, ignore_errors=True)
+        for upload in uploads:
+            await upload.close()
 
 
 @app.get("/api/studies/{study_id}")

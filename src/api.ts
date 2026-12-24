@@ -75,9 +75,9 @@ export const api = {
   demoCases: () => request<DemoCase[]>("/api/demo/cases"),
   studies: () => request<StudySummary[]>("/api/studies"),
   study: (id: string) => request<Study>(`/api/studies/${encodeURIComponent(id)}`),
-  upload: (file: File) => {
+  upload: (files: File[]) => {
     const form = new FormData();
-    form.append("file", file);
+    for (const file of files) form.append("files", file);
     return request<Study>("/api/studies", { method: "POST", body: form });
   },
   startRun: (id: string, phase: Phase) => request<Run>(`/api/studies/${encodeURIComponent(id)}/runs`, {

@@ -6,7 +6,6 @@ import AppIcon from "./components/AppIcon.vue";
 
 const route = useRoute();
 const navigation = [
-  { name: "dicom", label: "Просмотр DICOM", to: "/dicom", icon: "scan" },
   { name: "workspace", label: "Рабочая панель", to: "/", icon: "scan" },
   { name: "history", label: "История", to: "/history", icon: "history" },
   { name: "demo", label: "Демо-исследования", to: "/demo", icon: "layers" },

@@ -146,10 +146,11 @@ onUnmounted(() => {
 });
 
 function openPicker(): void { fileInput.value?.click(); }
-async function chooseFile(file?: File): Promise<void> {
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith(".nii.gz")) {
-    session.error = "Неверный формат. Выберите трёхмерный файл .nii.gz; PNG и JPG не подходят.";
+async function chooseFiles(files: File[]): Promise<void> {
+  if (!files.length || active.value) return;
+  const nifti = files.filter(file => file.name.toLowerCase().endsWith(".nii.gz"));
+  if (nifti.length && files.length !== 1) {
+    session.error = "Выберите один файл .nii.gz или файлы одной DICOM-серии.";
     return;
   }
   session.error = "";
@@ -160,7 +161,7 @@ async function chooseFile(file?: File): Promise<void> {
   }
   session.activity = "uploading";
   try {
-    const item = await api.upload(file);
+    const item = await api.upload(files);
     await router.replace({ path: "/", query: { study: item.id } });
     notice.value = replacingStudy
       ? "Загружено другое КТ. Для него требуется новый анализ; результат прежнего файла доступен в истории."
@@ -173,10 +174,10 @@ async function chooseFile(file?: File): Promise<void> {
 }
 function onFileChange(event: Event): void {
   const input = event.target as HTMLInputElement;
-  void chooseFile(input.files?.[0]);
+  void chooseFiles(Array.from(input.files || []));
   input.value = "";
 }
-function onDrop(event: DragEvent): void { void chooseFile(event.dataTransfer?.files[0]); }
+function onDrop(event: DragEvent): void { void chooseFiles(Array.from(event.dataTransfer?.files || [])); }
 
 async function analyze(): Promise<void> {
   if (!study.value || !phase.value || active.value || activeRun.value) return;
@@ -246,9 +247,9 @@ function selectRun(event: Event): void {
             <path d="M22 38 56 24l34 14-34 14-34-14Zm0 14 34 14 34-14M22 66l34 14 34-14M22 80l34 14 34-14" stroke="#b47328" stroke-width="1.3"/>
             <path d="m22 38 34 14 34-14" stroke="#f3bb64" stroke-width="1.3"/>
           </svg>
-          <span class="upload-format">NIfTI · 3D</span>
+          <span class="upload-format">NIfTI / DICOM · 3D</span>
           <h2 id="viewer-title">Ваше исследование начинается здесь</h2>
-          <p>Перетащите объём КТ в формате .nii.gz. После проверки снимок откроется для просмотра.</p>
+          <p>Перетащите .nii.gz или все файлы одной КТ-серии DICOM. После проверки откроется объём для 2D/3D-просмотра.</p>
           <button type="button" class="upload-button" :disabled="active" @click="openPicker"><AppIcon name="upload" /> Загрузить КТ</button>
           <RouterLink class="empty-demo-link" to="/demo">Или откройте готовое демо <AppIcon name="arrow" /></RouterLink>
         </div>
@@ -259,7 +260,7 @@ function selectRun(event: Event): void {
       <aside class="controls glass-panel" aria-labelledby="controls-title">
         <div class="panel-kicker"><span>0{{ currentStep + 1 }} / {{ steps[currentStep]?.toUpperCase() }}</span><span class="panel-kicker__accent">ТЕКУЩИЙ ЭТАП</span></div>
         <h2 id="controls-title">{{ study ? "Параметры исследования" : "Начать исследование" }}</h2>
-        <p v-if="!study" class="controls__description">Для просмотра нужен трёхмерный объём КТ в файле .nii.gz. PNG и JPG не подходят.</p>
+        <p v-if="!study" class="controls__description">Выберите .nii.gz или несколько срезов одной DICOM-серии. Enhanced CT можно загрузить одним многокадровым файлом.</p>
         <p v-else class="controls__description">{{ study.width }} × {{ study.height }} × {{ study.slices }} вокселей · загружено {{ new Date(study.created_at).toLocaleString('ru-RU') }}</p>
 
         <div class="status-block" role="status" aria-live="polite">
@@ -326,11 +327,11 @@ function selectRun(event: Event): void {
         </div>
 
         <div class="controls__bottom">
-          <input ref="fileInput" class="visually-hidden" type="file" accept=".nii.gz" aria-label="Выбрать КТ в формате NIfTI" @change="onFileChange" />
+          <input ref="fileInput" class="visually-hidden" type="file" multiple aria-label="Выбрать КТ NIfTI или DICOM" @change="onFileChange" />
           <button v-if="!study" class="primary-button" type="button" :disabled="active" @click="openPicker">Загрузить КТ <span aria-hidden="true">↗</span></button>
           <button v-else class="primary-button" type="button" :disabled="!phase || active || !!activeRun" @click="analyze">Анализировать <span aria-hidden="true">↗</span></button>
           <button v-if="study" class="quiet-button" type="button" :disabled="active" @click="openPicker">Загрузить другое КТ</button>
-          <p class="controls__hint">Формат: .nii.gz · данные хранятся локально</p>
+          <p class="controls__hint">NIfTI (.nii.gz) или DICOM-серия · данные хранятся локально</p>
         </div>
       </aside>
     </div>
